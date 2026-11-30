@@ -2,20 +2,49 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
+import stat
 import sys
 from collections.abc import Sequence
 
 from pre_commit_hooks.check_executables_have_shebangs import EXECUTABLE_VALUES
 from pre_commit_hooks.check_executables_have_shebangs import git_ls_files
 from pre_commit_hooks.check_executables_have_shebangs import has_shebang
+from pre_commit_hooks.util import CalledProcessError
+from pre_commit_hooks.util import cmd_output
 
 
 def check_shebangs(paths: list[str]) -> int:
-    # Cannot optimize on non-executability here if we intend this check to
-    # work on win32 -- and that's where problems caused by non-executability
-    # (elsewhere) are most likely to arise from.
+    if sys.platform != 'win32':  # pragma: win32 no cover
+        try:
+            cmd_output(
+                'git', 'rev-parse', '--git-dir',
+                env=dict(os.environ, LC_ALL='C'),
+            )
+        except CalledProcessError as e:
+            _, _, _, _, stderr = e.args
+            if not stderr.startswith(b'fatal: not a git repository ('):
+                raise
+            return _check_fs_filemode(paths)
+
+    # The Git index records the intended mode even on Windows, where
+    # the filesystem doesn't track the POSIX executable bit.
     return _check_git_filemode(paths)
+
+
+def _check_fs_filemode(paths: Sequence[str]) -> int:  # pragma: win32 no cover
+    retv = 0
+    for path in paths:
+        mode = os.stat(path).st_mode
+        if (
+            stat.S_ISREG(mode) and
+            not mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH) and
+            has_shebang(path)
+        ):
+            _message(path)
+            retv = 1
+    return retv
 
 
 def _check_git_filemode(paths: Sequence[str]) -> int:

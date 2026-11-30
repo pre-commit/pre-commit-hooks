@@ -60,6 +60,8 @@ Check for files that contain merge conflict strings.
 
 #### `check-shebang-scripts-are-executable`
 Checks that scripts with shebangs are executable.
+Inside a Git repository, it checks the mode recorded in the index.
+On POSIX systems it can also check explicitly named files outside a repository.
 
 #### `check-symlinks`
 Checks for symlinks which do not point to anything.
